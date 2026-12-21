@@ -73,7 +73,7 @@ Part label barcode: `PN|LOT` or `PN|LOT|SERIAL`, read by `execution/PipeLabelPar
 - **Lots:** parts install only from received, ACTIVE lots. Quarantining a lot holds every unit that contains it (trace) in the same transaction.
 - **Routings:** released ones are frozen, and work orders keep the version they were released on.
 - **Measurements:** `min`/`max` are hard limits. A reading outside them opens a `MEASUREMENT` defect and puts the unit on hold. `warn_min`/`warn_max` only flag the reading; the step can still complete.
-- **Test results:** the endpoint checks the key, the station match, and that the unit is at that station. It then publishes to Kafka (key = unit serial) and returns 202, or 200 `DUPLICATE` for a known `eventId`. The consumer applies the result:
+- **Test results:** the endpoint checks the key, the station match, and that the unit is at that station. It then publishes to Kafka (key = unit serial) and returns 202, or 200 `DUPLICATE` for a known `eventId`. A result with more than 200 measurements gets 422, and one whose stored JSON would exceed 16,000 characters gets 413 `PAYLOAD_TOO_LARGE`; neither is queued. The consumer applies the result:
   - PASS completes the test step.
   - A FAIL within the station's `auto_retests` (default `traveler.testing.auto-retests: 1`) waits for a retest.
   - The next FAIL fails the step and opens a `TEST_FAIL` defect with a hold.

@@ -40,6 +40,7 @@ What this sizing drives:
 - Stations post results to `POST /api/v1/test-results`, which publishes them to Kafka. Kafka is never exposed outside the server.
 - A result is rejected if the key's station doesn't match the `stationId` in the payload, or the unit is not at that station.
 - The payload is schemaVersion 1, camelCase. `eventId` makes resubmission safe (the same event is applied once), and `attempt` drives the retest rule.
+- A result must fit the stored payload column: at most 200 measurements, and at most 16,000 characters of JSON. A larger one is refused before it is queued (422 or 413 `PAYLOAD_TOO_LARGE`), so a 202 is never followed by a lost result.
 
 ## 6. Login
 - **v1:** username and password for every role, checked by Spring Security with a server-side session (JSESSIONID). Passwords are stored as bcrypt hashes (`{bcrypt}` prefix, `DelegatingPasswordEncoder`).
