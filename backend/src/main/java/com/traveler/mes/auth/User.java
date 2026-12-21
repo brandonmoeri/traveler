@@ -1,6 +1,7 @@
 package com.traveler.mes.auth;
 
 import jakarta.persistence.*;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -19,6 +20,10 @@ public class User {
     /** BCrypt (via DelegatingPasswordEncoder, e.g. "{bcrypt}$2a$..."). Null = cannot sign in yet. */
     private String passwordHash;
     private boolean active = true;
+    /** Failed sign-ins in a row; see {@link LoginThrottle}. */
+    private int failedLogins;
+    /** Sign-in is refused until then. */
+    private Instant lockedUntil;
 
     public User(String username, String displayName, Role role) {
         this.username = username;

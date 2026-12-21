@@ -35,6 +35,9 @@ spring:
       acks: all
 
 traveler:
+  auth:
+    max-failures: 5          # failed sign-ins in a row that lock a username
+    lockout: 15m             # for this long; an admin password reset unlocks early
   testing:
     auto-retests: 1          # automatic retests after a FAIL; a station's auto_retests overrides
     transport: kafka         # kafka | direct (direct = no broker, local demo only)
@@ -79,5 +82,8 @@ spring:
   autoconfigure:
     exclude: org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
 traveler:
+  auth:
+    max-failures: 5          # failed sign-ins in a row that lock a username
+    lockout: 15m             # for this long; an admin password reset unlocks early
   testing:
     transport: direct

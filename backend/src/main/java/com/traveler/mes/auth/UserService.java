@@ -4,6 +4,7 @@ import com.traveler.mes.audit.AuditService;
 import com.traveler.mes.common.ApiException;
 import com.traveler.mes.common.Nulls;
 import jakarta.validation.constraints.*;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -23,11 +24,12 @@ public class UserService {
     private final PasswordEncoder encoder;
     private final AuditService audit;
 
+    /** {@code lockedUntil}: set while (or since) sign-in was locked by failed attempts; a password reset clears it. */
     public record UserView(Long id, String username, String displayName, Role role, String badgeId, boolean active,
-                           boolean hasPassword) {
+                           boolean hasPassword, Instant lockedUntil) {
         static UserView of(User u) {
             return new UserView(u.getId(), u.getUsername(), u.getDisplayName(), u.getRole(), u.getBadgeId(),
-                    u.isActive(), u.getPasswordHash() != null);
+                    u.isActive(), u.getPasswordHash() != null, u.getLockedUntil());
         }
     }
 
@@ -79,6 +81,8 @@ public class UserService {
     public UserView setPassword(Long id, SetPasswordRequest req, User admin) {
         User u = user(id);
         u.setPasswordHash(encoder.encode(req.password()));
+        u.setFailedLogins(0);
+        u.setLockedUntil(null); // the reset is also how an admin unlocks someone
         audit.record(admin, "user", u.getId(), "password_reset", Map.of());
         return UserView.of(u);
     }
