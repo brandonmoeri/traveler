@@ -1,7 +1,26 @@
-# Step 1 — Design: Traveler MES (data model, API, screen sketches)
+# Step 1 — Design: Traveler MES (original plan, superseded)
+
+> **⚠ This is the original Step 1 plan, kept for history. It does not describe the code that was built.**
+> The current rules are in [decisions.md](decisions.md), which wins wherever the two disagree. For how to run the code and the real API, see [backend/README.md](../backend/README.md).
+>
+> | Topic | This plan said | What was built |
+> |---|---|---|
+> | Backend | TypeScript, Node, Fastify | Java 21, Spring Boot 3.5 (`backend/`) |
+> | Live updates | Server-Sent Events, `GET /events` | WebSocket at `/ws/events`; dashboard totals pushed on a timer |
+> | Test station | Node simulator script | Python simulator, [`tools/sim_test_station.py`](../tools/sim_test_station.py); per-station API key; results go through Kafka |
+> | Serial format | `SAT-2651-000123` (`{prefix}-{YYWW}-{seq}`, one global sequence) | `SAT-000142` (`{prefix}-{6+ digits}`, one sequence per product, no date) |
+> | Work-order statuses | `released`/`in_progress`/`complete`/`closed` | `DRAFT → RELEASED → CLOSED`, plus `CANCELLED` |
+> | Unit statuses | no `cancelled` | adds `CANCELLED` (queued units on a cancelled or early-closed WO) |
+> | Login | badge scan or password | username + password only in v1; badge + PIN is deferred |
+> | Also added | — | lots with quarantine, rework part review and loop limit, auto-retest, hard/warning limits, hash-chained audit log |
+>
+> The screen sketches below are still the working UI intent, but their serials use the old format and no frontend exists yet.
+
 
 ## Context
 `c:\Users\brand\traveler` is empty. We are building an MES that tracks each serialized satellite unit from kitting to pack-out. v1 covers four workflows: build, test, defect handling, and lot trace. It serves three roles: technician on a tablet, production engineer and admin on a desktop. This step produces the design only, with no app code. Once approved, the design below is saved to `docs/design.md` in the repo, and it becomes the spec for Step 2 (build).
+
+> **Superseded:** the build uses Spring Boot, WebSockets and a Python simulator. See the table at the top.
 
 **Stack assumptions** (they shape the API style; change them if you disagree): TypeScript throughout, a Node API (Fastify), PostgreSQL in Docker, a React SPA with separate technician and engineer/admin layouts, and live updates over Server-Sent Events (SSE). The test station is a Node simulator script that POSTs result events.
 
@@ -27,7 +46,7 @@ A released routing is never edited. To change it, the admin copies it to a new d
 ### Production data
 | Table | Key columns |
 |---|---|
-| `work_orders` | id, wo_number, product_id, routing_id (version fixed at release), quantity, status (`released`/`in_progress`/`complete`/`closed`), released_by, released_at |
+| `work_orders` | id, wo_number, product_id, routing_id (version fixed at release), quantity, status (`released`/`in_progress`/`complete`/`closed`; *superseded: now `DRAFT`/`RELEASED`/`CLOSED`/`CANCELLED`, see decisions.md §9*), released_by, released_at |
 | `units` | id, serial (unique), work_order_id, routing_id, current_step_id (null once complete or scrapped), status (`queued`/`in_process`/`on_hold`/`complete`/`scrapped`), row_version (optimistic lock), created_at, updated_at |
 | `step_executions` | id, unit_id, routing_step_id, station_id, operator_id, attempt, status (`open`/`complete`/`failed`/`superseded`), started_at, completed_at |
 | `checklist_results` | execution_id, item_id, checked_by, checked_at |
@@ -43,7 +62,7 @@ A released routing is never edited. To change it, the admin copies it to a new d
 Indexes: `part_installs(part_number_id, lot_number)` for trace, `units(status, current_step_id)` for line status, and `holds(unit_id) WHERE released_at IS NULL`.
 
 ### Core rules
-- **Serials:** `{prefix}-{YY}{WW}-{6-digit global seq}`, for example `SAT-2651-000123`. They are generated in the transaction that releases the work order.
+- **Serials** *(superseded: now `{prefix}-{6+ digits}`, per-product sequence; see decisions.md §8)*: `{prefix}-{YY}{WW}-{6-digit global seq}`, for example `SAT-2651-000123`. They are generated in the transaction that releases the work order.
 - **Unit status:** `queued` → (first scan) `in_process` → `complete` after the last step. `on_hold` applies whenever the unit has at least one active hold. `scrapped` is terminal. A unit is always located at `current_step.station`.
 - **Holds stack:** releasing one hold does not clear the others. For example, if a trace hold is placed on a unit that also has a defect hold, a use-as-is disposition on the defect leaves the unit on hold. When the last hold is released, the unit returns to `queued` or `in_process`.
 - **Scan guard:** the scan is rejected (409, with a plain-language reason) if the unit is at a different station, on hold, complete, or scrapped.
@@ -56,7 +75,7 @@ Indexes: `part_installs(part_number_id, lot_number)` for trace, `units(status, c
 ---
 
 ## 2. API (`/api/v1`, JSON)
-Auth is a session cookie. Badge scan or password login. Every route checks the caller's role. Errors look like `{code, message}`, where `message` is written for display on a tablet (for example `WRONG_STATION`: "This unit belongs at STN-06 Harness Install").
+Auth is a session cookie. Badge scan or password login *(superseded: password only in v1, with CSRF tokens; see decisions.md §6)*. Every route checks the caller's role. Errors look like `{code, message}`, where `message` is written for display on a tablet (for example `WRONG_STATION`: "This unit belongs at STN-06 Harness Install").
 
 **Auth:** `POST /auth/login` {badge_id | username+password} · `POST /auth/logout` · `GET /auth/me`
 
@@ -73,7 +92,7 @@ Auth is a session cookie. Badge scan or password login. Every route checks the c
 | `POST /units/:serial/defects` {description} | Technician flags a defect → hold |
 
 **Test station** (API key, not a user session)
-- `POST /test-results` {event_id, serial, station_code, result, measurements[], timestamp}
+- `POST /test-results` {event_id, serial, station_code, result, measurements[], timestamp} *(superseded: payload is schemaVersion 1, camelCase, with `attempt`; see decisions.md §5)*
 
 **Engineer**
 | Method & path | Purpose |
@@ -87,7 +106,7 @@ Auth is a session cookie. Badge scan or password login. Every route checks the c
 | `POST /holds/:id/release` {notes} | Release a single hold |
 | `GET /dashboard/line` | WIP and holds per station, queue age |
 | `GET /dashboard/metrics?from&to` | Throughput, first-pass yield per test step, cycle time per station, open defects |
-| `GET /events` (SSE) | Live unit, defect, and hold changes for the dashboards |
+| `GET /events` (SSE) | Live unit, defect, and hold changes for the dashboards. *Superseded: WebSocket `/ws/events`.* |
 
 **Admin:** CRUD at `/stations`, `/part-numbers`, `/products`, `/users`. Routings: `GET/POST /routings`, `PUT /routings/:id` (drafts only; steps, checklist, part reqs, and specs are nested), `POST /routings/:id/release`, `POST /routings/:id/new-version`. Audit: `GET /audit?entity_type&entity_id`.
 
