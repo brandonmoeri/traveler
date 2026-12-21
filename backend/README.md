@@ -23,6 +23,8 @@ The `*IT` tests (`src/test/java/.../postgres`) run the app the way it runs in pr
 1. Call `GET /api/v1/auth/csrf` once. It sets the `XSRF-TOKEN` cookie.
 2. Send that cookie's value in the `X-XSRF-TOKEN` header on every write, including `POST /auth/login`.
 
+After 5 failed sign-ins in a row, a username is locked for 15 minutes: login returns 429 `TOO_MANY_ATTEMPTS`, even with the right password. An admin password reset (`POST /users/{id}/password`) unlocks it early. `GET /users` shows `locked_until`.
+
 Roles are checked on each endpoint. The `local` profile seeds:
 - users `admin`, `eng` and `tech`, all with the password `traveler-demo`;
 - lots, including L7777, which is quarantined;

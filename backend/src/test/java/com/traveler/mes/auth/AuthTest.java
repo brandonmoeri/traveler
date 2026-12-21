@@ -78,6 +78,64 @@ class AuthTest extends IntegrationTest {
         assertThat(login(TECH, PASSWORD, csrf).getResponse().getStatus()).isEqualTo(401);
     }
 
+    // ------------------------------------------------------------------ lockout (decision #6)
+    private int loginStatus(String username, String password, Cookie csrf) throws Exception {
+        return login(username, password, csrf).getResponse().getStatus();
+    }
+
+    @Test
+    void fiveFailuresInARowLockTheUserForFifteenMinutes() throws Exception {
+        Cookie csrf = csrfCookie();
+        for (int i = 0; i < 5; i++) assertThat(loginStatus(TECH, "nope-nope-nope", csrf)).isEqualTo(401);
+
+        MockHttpServletResponse locked = login(TECH, PASSWORD, csrf).getResponse(); // right password, still refused
+        assertThat(locked.getStatus()).isEqualTo(429);
+        JsonNode err = json.readTree(locked.getContentAsString());
+        assertThat(err.get("code").asText()).isEqualTo("TOO_MANY_ATTEMPTS");
+        assertThat(err.get("message").asText()).contains("15 minutes");
+        assertThat(jdbc.queryForObject("select count(*) from audit_log where entity_type = 'user' and action = 'locked'",
+                Long.class)).isEqualTo(1);
+        assertThat(loginStatus(TECH2, PASSWORD, csrf)).isEqualTo(200); // only that username
+
+        clock.advance(java.time.Duration.ofMinutes(14));
+        assertThat(loginStatus(TECH, PASSWORD, csrf)).isEqualTo(429);
+        clock.advance(java.time.Duration.ofMinutes(1));
+        assertThat(loginStatus(TECH, PASSWORD, csrf)).isEqualTo(200);
+    }
+
+    @Test
+    void aSuccessfulSignInResetsTheCount() throws Exception {
+        Cookie csrf = csrfCookie();
+        for (int i = 0; i < 4; i++) loginStatus(TECH, "nope-nope-nope", csrf);
+        assertThat(loginStatus(TECH, PASSWORD, csrf)).isEqualTo(200);
+        for (int i = 0; i < 4; i++) assertThat(loginStatus(TECH, "nope-nope-nope", csrf)).isEqualTo(401);
+        assertThat(loginStatus(TECH, PASSWORD, csrf)).isEqualTo(200);
+    }
+
+    @Test
+    void anAdminPasswordResetUnlocks() throws Exception {
+        Cookie csrf = csrfCookie();
+        for (int i = 0; i < 5; i++) loginStatus(TECH, "nope-nope-nope", csrf);
+        long id = users.findByUsername(TECH).orElseThrow().getId();
+        JsonNode listed = get(ADMIN, "/api/v1/users").ok();
+        assertThat(listed).filteredOn(u -> u.get("id").asLong() == id).first()
+                .satisfies(u -> assertThat(u.has("locked_until")).isTrue());
+
+        JsonNode reset = post(ADMIN, "/api/v1/users/" + id + "/password", Map.of("password", "fresh-pass-1")).ok();
+        assertThat(reset.has("locked_until")).isFalse();
+        assertThat(loginStatus(TECH, "fresh-pass-1", csrf)).isEqualTo(200);
+    }
+
+    @Test
+    void unknownUsernamesAreNeverLockedOrRevealed() throws Exception {
+        Cookie csrf = csrfCookie();
+        for (int i = 0; i < 7; i++) {
+            MockHttpServletResponse res = login("ghost", PASSWORD, csrf).getResponse();
+            assertThat(res.getStatus()).isEqualTo(401);
+            assertThat(json.readTree(res.getContentAsString()).get("code").asText()).isEqualTo("INVALID_CREDENTIALS");
+        }
+    }
+
     @Test
     void writesWithoutACsrfTokenAreRefused() throws Exception {
         MockHttpServletResponse res = mvc.perform(MockMvcRequestBuilders.post("/api/v1/auth/login").contentType("application/json")

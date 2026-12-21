@@ -45,6 +45,7 @@ What this sizing drives:
 ## 6. Login
 - **v1:** username and password for every role, checked by Spring Security with a server-side session (JSESSIONID). Passwords are stored as bcrypt hashes (`{bcrypt}` prefix, `DelegatingPasswordEncoder`).
 - **CSRF:** login and every other write need a token. The SPA calls `GET /auth/csrf`, which sets the `XSRF-TOKEN` cookie, and echoes the token in the `X-XSRF-TOKEN` header. Login is not exempt, to prevent login CSRF. Only `POST /test-results` is exempt, because it is authenticated by an API key.
+- **Lockout:** 5 failed sign-ins in a row lock that username for 15 minutes (`traveler.auth.max-failures`, `traveler.auth.lockout`). Meanwhile even the right password gets 429 `TOO_MANY_ATTEMPTS`. A successful sign-in resets the count, and an admin password reset also unlocks. The lock is stored on the user row, so it survives restarts, and each lock is written to the audit log. Unknown usernames are not tracked.
 - Engineers can still do technician work. Every record stores the actual signed-in person.
 - **Later:** badge + PIN on the technician tablet comes first, then OIDC/Keycloak, then station certifications.
 

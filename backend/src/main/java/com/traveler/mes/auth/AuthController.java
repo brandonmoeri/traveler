@@ -27,6 +27,7 @@ public class AuthController {
     private final SecurityContextRepository contextRepository;
     private final UserRepository users;
     private final UserService userService;
+    private final LoginThrottle throttle;
 
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
 
@@ -40,12 +41,15 @@ public class AuthController {
 
     @PostMapping("/auth/login")
     Me login(@Valid @RequestBody LoginRequest req, HttpServletRequest request, HttpServletResponse response) {
+        throttle.checkNotLocked(req.username());
         Authentication auth;
         try {
             auth = authManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(req.username(), req.password()));
         } catch (AuthenticationException e) {
+            throttle.onFailure(req.username());
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Wrong username or password.");
         }
+        throttle.onSuccess(auth.getName());
         HttpSession existing = request.getSession(false);
         if (existing != null) request.changeSessionId(); // session fixation
         SecurityContext context = SecurityContextHolder.createEmptyContext();
