@@ -114,7 +114,7 @@ public class ReferenceDataService {
         Product p = new Product();
         apply(p, req);
         products.save(p);
-        serials.createProductSequence(p.getId());
+        serials.createProductCounter(p.getId());
         audit.record(actor, "product", p.getId(), "created", Map.of("pn", p.getPn()));
         return ProductView.of(p);
     }
