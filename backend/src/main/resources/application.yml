@@ -48,6 +48,21 @@ traveler:
 server:
   port: ${PORT:8080}
 
+# Health only: /actuator/health/liveness and /actuator/health/readiness (DB included), public, no details.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState, db
+
 # OpenAPI spec (/v3/api-docs) and Swagger UI (/swagger-ui.html). Public, read-only; set
 # API_DOCS_ENABLED=false to turn both off on a plant server.
 springdoc:
