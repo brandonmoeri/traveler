@@ -31,9 +31,19 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      # H2 + embedded Kafka; no services needed.
+      # Unit and API tests (surefire): H2 + embedded Kafka. *IT (failsafe): PostgreSQL 16 and Kafka in
+      # Docker via Testcontainers, the runner's Docker daemon.
       - name: Build and test
         run: mvn -B -ntp verify
+
+      # Testcontainers skips the ITs when it finds no Docker; here that would hide the only real-database
+      # checks, so fail instead.
+      - name: Check the Postgres/Kafka ITs ran
+        run: |
+          ls target/failsafe-reports/TEST-*IT.xml
+          if grep -l 'skipped="[1-9]' target/failsafe-reports/TEST-*IT.xml; then
+            echo "::error::Integration tests were skipped (no Docker?)"; exit 1
+          fi
 
       # Written by OpenApiTest; the frontend's TypeScript client is generated from it.
       - name: Upload OpenAPI spec
@@ -49,5 +59,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: surefire-reports
-          path: backend/target/surefire-reports/
+          path: |
+            backend/target/surefire-reports/
+            backend/target/failsafe-reports/
           retention-days: 7

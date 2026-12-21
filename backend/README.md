@@ -7,13 +7,16 @@ The rules and the design target (1 line, ~12 stations, ~1,000 units/day) are in 
 ## Run
 
 ```sh
-mvn test                                              # 133 tests: H2 (PostgreSQL mode) + in-JVM Kafka
+mvn test                                              # H2 (PostgreSQL mode) + in-JVM Kafka
+mvn verify                                            # also *IT: real PostgreSQL 16 + Kafka via Testcontainers (needs Docker; skipped without it)
 mvn spring-boot:run -Dspring-boot.run.profiles=local  # H2 + demo data, results processed in-process, no Docker
 docker compose -f ../docker-compose.yml up -d && mvn spring-boot:run   # PostgreSQL + Kafka
 python ../tools/sim_test_station.py --serial SAT-000001 --result FAIL --attempt 1   # simulated test station
 ```
 
 Requires JDK 21 (`JAVA_HOME` must point at it).
+
+The `*IT` tests (`src/test/java/.../postgres`) run the app the way it runs in production: Flyway migrates as the owner, and the app connects as `traveler_app`. They check the audit-log and schema grants, the serial counters under concurrent releases, the V4_1 sequence migration, and ingest through a real broker. CI fails if they are skipped.
 
 **Login:** session-based, with username and password (Spring Security, bcrypt).
 1. Call `GET /api/v1/auth/csrf` once. It sets the `XSRF-TOKEN` cookie.
