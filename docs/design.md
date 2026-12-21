@@ -14,7 +14,7 @@
 > | Login | badge scan or password | username + password only in v1; badge + PIN is deferred |
 > | Also added | — | lots with quarantine, rework part review and loop limit, auto-retest, hard/warning limits, hash-chained audit log |
 >
-> The screen sketches below are still the working UI intent, but their serials use the old format and no frontend exists yet.
+> The screen sketches (§3) are the working UI intent and were brought up to date on 2026-12-21. They use the built serial format and include screens for the rework part review, the rework limit, and lot quarantine. No frontend exists yet.
 
 
 ## Context
@@ -68,7 +68,7 @@ Indexes: `part_installs(part_number_id, lot_number)` for trace, `units(status, c
 - **Scan guard:** the scan is rejected (409, with a plain-language reason) if the unit is at a different station, on hold, complete, or scrapped.
 - **Completing a step** requires every required checklist item, every required part (qty met), and every required measurement. Out-of-spec values are allowed but flagged, and the technician is prompted to flag a defect.
 - **Test events** are idempotent on `event_id`. A result for a unit that is not at that test step is stored and returns 409. Fail → execution `failed`, plus a defect and a hold opened automatically in one transaction.
-- **Rework** to step *N* (which must be ≤ the current step): executions at seq ≥ N are marked `superseded`, `current_step` becomes N, and the defect hold is released. Installed parts stay on record. At the redone step, the technician sees the existing installs and can remove or replace them, with a reason.
+- **Rework** to step *N* (which must be ≤ the current step): executions at seq ≥ N are marked `superseded`, `current_step` becomes N, and the defect hold is released. Installed parts stay on record. At the redone step, the technician sees the existing installs and can remove or replace them, with a reason. *(Superseded: every part installed at or after step N goes on a review list that must be cleared before the unit can be scanned (sketch T5), and reworks are capped per routing (E2b); see decisions.md §1.)*
 - **Trace** returns every unit with an install of that pn+lot, including installs later removed (shown as "removed"). The bulk hold skips scrapped and complete units by default (the engineer can include complete units), and records one `trace_action` plus one hold per unit.
 - **Concurrency:** every unit mutation checks `row_version`, so two tablets cannot complete the same step.
 
@@ -114,6 +114,15 @@ Auth is a session cookie. Badge scan or password login *(superseded: password on
 
 ## 3. Screen sketches
 
+> **Updated 2026-12-21 to match the build.** Serials and record numbers use the built formats: `SAT-000142`, `D-00087`, `T-00012`, `WO-01042`. New screens cover the later decisions:
+> - **T2a:** a part scan rejected because its lot is quarantined.
+> - **T5:** the rework part review.
+> - **E2b:** a defect ticket at the rework limit.
+> - **E6:** lots and the quarantine flow.
+> - **E7:** resolving a trace.
+>
+> Endpoints are named as built (see [backend/README.md](../backend/README.md) and the OpenAPI spec). Error codes are the `code` the server returns, and its `message` is already written for the screen.
+
 ### Technician (tablet, landscape; touch targets ≥ 56 px; the scanner acts as a keyboard wedge, so the scan field always has focus)
 
 **T1: Station idle**
@@ -126,16 +135,16 @@ Auth is a session cookie. Badge scan or password login *(superseded: password on
 │              [______________________]                     │
 │                                                           │
 │  Waiting here (3)                                         │
-│   SAT-2651-000121   queued 14 min                         │
-│   SAT-2651-000122   queued 9 min                          │
-│   SAT-2651-000123   queued 2 min                          │
+│   SAT-000140   queued 14 min                              │
+│   SAT-000141   queued 9 min                               │
+│   SAT-000142   queued 2 min                               │
 └───────────────────────────────────────────────────────────┘
 ```
 
 **T2: Step execution** (left column: what remains; right side: the current task)
 ```
 ┌───────────────────────────────────────────────────────────┐
-│ SAT-2651-000121   Step 4/9  Harness Install   WO-1042  ✕  │
+│ SAT-000140   Step 4/9  Harness Install   WO-01042      ✕  │
 ├──────────────────────┬────────────────────────────────────┤
 │ ✔ Checklist   3/3    │ PARTS  – scan each part            │
 │ ● Parts       1/2    │  [ scan part barcode _________ ]   │
@@ -150,79 +159,202 @@ Auth is a session cookie. Badge scan or password login *(superseded: password on
 ```
 Measurement entry uses the same right panel: one large numeric keypad per spec, showing "min–max" and a green or red result as soon as the value is entered.
 
+**T2a: Part from a quarantined lot** (shown inside the parts panel; the step stays open and nothing is installed)
+```
+┌───────────────────────────────────────────────────────────┐
+│ SAT-000140   Step 4/9  Harness Install   WO-01042      ✕  │
+├──────────────────────┬────────────────────────────────────┤
+│ ✔ Checklist   3/3    │ PARTS  – scan each part            │
+│ ● Parts       1/2    │  [ scan part barcode _________ ]   │
+│ ○ Measurements 0/2   │ ┌────────────────────────────────┐ │
+│                      │ │ ✖ LOT QUARANTINED              │ │
+│ Instructions ▸       │ │ Lot L5530 of part 100-2240 is  │ │
+│                      │ │ quarantined. Do not install    │ │
+│                      │ │ it; put the part in the        │ │
+│                      │ │ quarantine bin.       [ OK ]   │ │
+│                      │ └────────────────────────────────┘ │
+│                      │  ✔ 100-2231 Harness A  lot L5521   │
+│                      │  ○ 100-2240 Connector  x2  (0/2)   │
+├──────────────────────┴────────────────────────────────────┤
+│ [ ⚑ FLAG DEFECT ]                    [ COMPLETE STEP ▶ ]  │
+└───────────────────────────────────────────────────────────┘
+```
+The same red panel shows the other part-scan rejections, such as `LOT_UNKNOWN`, `PART_NOT_REQUIRED` and `PART_QTY_EXCEEDED`, with the server's message. OK dismisses the panel and gives the focus back to the scan field.
+
 **T3: Blocked scan** (full-screen colour, one button)
 ```
 ┌───────────────────────────────────────────────────────────┐
-│                 ⛔  UNIT ON HOLD                           │
-│   SAT-2651-000118 — Defect D-0087: Test fail @ TVAC      │
+│                 ⛔  UNIT ON HOLD                          │
+│   SAT-000118 — Defect D-00087: Test fail @ TVAC           │
 │   Do not work this unit. Place in the hold rack.          │
 │                      [   OK   ]                           │
 └───────────────────────────────────────────────────────────┘
 ```
-(The same layout is used for "Wrong station → go to STN-03", "Already complete", and "Scrapped".)
+The same layout is used for "Wrong station → go to STN-03", "Already complete", "Scrapped" and "Cancelled". A trace hold shows its trace number and lot, for example "Trace T-00012: 100-2240 lot L5530". A unit waiting for rework review does not use T3; it opens T5.
 
-**T4: Flag defect:** pick a reason from large buttons (Damaged part, Out of spec, Missing part, Other), add an optional note, then CONFIRM. The unit goes on hold and the screen returns to T1.
+**T4: Flag defect:** pick a reason from large buttons (Damaged part, Out of spec, Missing part, Other), add a note (required), then CONFIRM. The unit goes on hold and the screen returns to T1.
+
+**T5: Rework part review** (opens when a scan returns `REWORK_REVIEW_PENDING`; rows come from `GET /units/{serial}/rework-review`)
+```
+┌───────────────────────────────────────────────────────────┐
+│ SAT-000118   REWORK – review parts   D-00087           ✕  │
+├───────────────────────────────────────────────────────────┤
+│ Back at step 4 Harness Install (STN-06). Keep or remove   │
+│ each part installed at step 4 or later before work starts.│
+│                                                           │
+│  Part       Lot     Serial  Qty Step                      │
+│  100-2231   L5521   —        1   4   [ KEEP ]  [ REMOVE ] │
+│  100-2240   L5530   —        2   4   ✔ Kept    J. Ruiz    │
+│  210-0410   L7702   A-0031   1   6   ✖ Removed: Damaged   │
+│  300-1150   L8120   —        1   7   [ KEEP ]  [ REMOVE ] │
+│                                                           │
+│  2 of 4 reviewed                                          │
+└───────────────────────────────────────────────────────────┘
+```
+- **Saving:** each tap is saved at once with `POST /rework-reviews/{id}` `{decision: KEEP|REMOVE, reason}`, and the saved decision is final (`REWORK_REVIEW_DECIDED`). KEEP therefore asks for a one-tap confirm. REMOVE opens reason buttons (Damaged, Suspect lot, Replaced in rework, Other + note); a reason is required (`REASON_REQUIRED`).
+- **Removed parts:** the part comes off the unit physically, and the record keeps who removed it and why. If the part was required at the rework step, that requirement is open again in T2, so a replacement has to be scanned. Kept parts still count toward their step's requirement.
+- **After the last decision:** the app sends the scan again on its own. At the right station this opens T2 for the rework step; at any other station it shows T3 "Wrong station". The review itself is not tied to a station, so any tablet that scans the unit shows T5.
+- **Who can review:** technicians and engineers. A unit on hold cannot be reviewed; the scan shows T3 first.
 
 ### Engineer (desktop)
 
 **E1: Line status**
 ```
 ┌ Line ───────────────────────────────────────────────── live ● ┐
-│ Kitting → Frame → Harness → Avionics → TVAC → Vib → Pack    │
-│   12       8       14⚠       6          3      2     5      │ ← WIP; ⚠ = bottleneck
-│ Holds: 4   Open defects: 3   FPY today 94.2%   Out today 41  │
-├─────────────────────────────┬────────────────────────────────┤
-│ Cycle time by station (bar) │ Open defect tickets            │
-│                             │ D-0087 SAT-…118 TVAC fail 2h   │
-│                             │ D-0088 SAT-…131 Tech flag 40m  │
-└─────────────────────────────┴────────────────────────────────┘
+│ Kitting → Frame → Harness → Avionics → TVAC → Vib → Pack      │
+│   12       8       14⚠       6          3      2     5        │ ← WIP; ⚠ = bottleneck
+│ Holds: 4   Open defects: 3   FPY today 94.2%   Out today 41   │
+├─────────────────────────────┬─────────────────────────────────┤
+│ Cycle time by station (bar) │ Open defect tickets             │
+│                             │ D-00087 SAT-000118 TVAC fail 2h │
+│                             │ D-00088 SAT-000131 Tech flag 40m│
+└─────────────────────────────┴─────────────────────────────────┘
 ```
 
-**E2: Defect ticket**
+**E2: Defect ticket** (`GET /defects/{id}`)
 ```
-┌ D-0087  SAT-2651-000118  Open ───────────────────────────────┐
+┌ D-00087  SAT-000118  Open ────────────────────────────────────┐
 │ Source: TVAC test fail @ STN-09   2026-12-21 10:14            │
 │ Test payload: temp_cycle_3  leak_rate 4.1e-6 (max 1e-6) ✖     │
-│ Unit history ▸   Installed parts ▸                            │
-├──────────────────────────────────────────────────────────────┤
+│ Unit history ▸   Installed parts ▸       Reworks used: 1 of 3 │
+├───────────────────────────────────────────────────────────────┤
 │ Disposition:  ( ) Rework → [ Step 4 Harness Install ▾ ]       │
 │               ( ) Use as-is      ( ) Scrap                    │
-│ Notes: [______________________________________]               │
+│ Notes (required): [__________________________________]        │
 │                                     [ Record disposition ]    │
-│ Note: unit also has an active trace hold (T-0012)            │
-└──────────────────────────────────────────────────────────────┘
+│ Note: unit also has an active trace hold (T-00012)            │
+└───────────────────────────────────────────────────────────────┘
 ```
+- **Rework:** the step list holds only `rework_targets`, which are the step where the defect was found and the steps before it. "Reworks used" counts this unit's earlier reworks against the routing's `max_rework_loops`. When a rework is recorded, every part installed at or after the target step is queued for T5, and the unit's traveler (E4) lists them until they are reviewed.
+- **Use as-is:** on a failed test, the result is accepted and the unit moves past that test.
+- **Scrap:** asks for confirmation: "Scrap SAT-000118? This is final. It releases every hold on the unit and closes its other open defects."
+- **Other holds:** they stay. The unit moves again only when every hold on it is cleared, so the trace hold above still needs E7.
 
-**E3: Lot trace**
+**E2b: Defect ticket at the rework limit** (`rework_allowed: false`)
 ```
-┌ Trace ───────────────────────────────────────────────────────┐
+┌ D-00093  SAT-000118  Open ────────────────────────────────────┐
+│ Source: Vibration test fail @ STN-10   2026-12-22 09:02       │
+│ Unit history ▸   Installed parts ▸       Reworks used: 3 of 3 │
+├───────────────────────────────────────────────────────────────┤
+│ ┌───────────────────────────────────────────────────────────┐ │
+│ │ ⚠ Rework limit reached. SAT-000118 has been reworked 3    │ │
+│ │   times and its routing allows 3. Only use-as-is or scrap │ │
+│ │   remain.                                                 │ │
+│ └───────────────────────────────────────────────────────────┘ │
+│ Disposition:  (–) Rework            not available             │
+│               ( ) Use as-is      ( ) Scrap                    │
+│ Notes (required): [__________________________________]        │
+│                                     [ Record disposition ]    │
+└───────────────────────────────────────────────────────────────┘
+```
+- **Rework option:** shown but disabled, so the engineer can see why it is missing. Nothing is preselected.
+- **No automatic scrap:** the unit stays on hold until an engineer records use-as-is or scrap.
+- **Race with another engineer:** if someone records a rework between page load and submit, the server returns `REWORK_LIMIT_REACHED`. The screen shows that message and reloads the ticket.
+
+**E3: Lot trace** (`GET /trace?pn&lot`)
+```
+┌ Trace ────────────────────────────────────────────────────────┐
 │ Part # [100-2240 ▾]  Lot [L5530   ]  [ Search ]               │
-│ 23 units contain this lot                                      │
-│ ☐ Serial           Status      Location        Installed      │
-│ ☑ SAT-2651-000101  In process  STN-07 Avionics 12-19 08:02    │
-│ ☑ SAT-2651-000102  Complete    —               12-19 08:20    │
-│ ☐ SAT-2651-000090  Scrapped    —               12-18 15:11    │
-│   …                                                            │
+│ Lot L5530: Quarantined 12-21 by m.chen   [ Open T-00012 ▸ ]   │
+│ 23 units have had this lot installed                          │
+│ ☐ Serial      Status      Location         Installed  Now     │
+│ ☑ SAT-000101  On hold     STN-07 Avionics  12-19 08:02  2     │
+│ ☑ SAT-000102  Complete    —                12-19 08:20  2     │
+│ ☐ SAT-000096  In process  STN-05 Frame     12-19 07:40  0 rmvd│
+│ ☐ SAT-000090  Scrapped    —                12-18 15:11  2     │
+│   …                                                           │
 │ Reason [_____________]   [ Hold 21 selected units ]           │
-└──────────────────────────────────────────────────────────────┘
+└───────────────────────────────────────────────────────────────┘
 ```
+"Now" is the quantity still installed. A unit at 0 had every piece removed, so it is not selected by default. Scrapped units cannot be held. The lot line appears when the lot is quarantined, and it links to its trace (E7).
 
-**E4: Unit traveler (genealogy):** a header with serial, WO, status, and location; a timeline of step executions (operator, times, attempt, superseded); a parts table (pn, lot, serial, removed?); measurements; test results; defects, dispositions, and holds. Every row links to its audit entry.
+**E4: Unit traveler (genealogy):** a header with serial, WO, status, location and "Reworks used: n of max"; a timeline of step executions (operator, times, attempt, superseded); a parts table (pn, lot, serial, removed?); rework reviews (pending, or kept/removed with reason); measurements; test results; defects, dispositions, and holds. Every row links to its audit entry.
 
-**E5: Release work order:** product dropdown, which displays the released routing version and its steps read-only, a quantity field, and [Release]. The confirmation lists the serial range that was generated.
+**E5: Release work order:** product dropdown, which displays the released routing version and its steps read-only, a quantity field, and [Release]. The confirmation lists the serial range that was generated, for example `SAT-000140` to `SAT-000149`.
+
+**E6: Lots and quarantine** (`GET /lots?pn`, `POST /lots/{id}/quarantine`, `POST /lots/{id}/release`)
+```
+┌ Lots ─────────────────────────────────────────────────────────┐
+│ Part # [100-2240 ▾]                          [ + Receive lot ]│
+│ Lot     Supplier       Received    Status                     │
+│ L5521   Acme Harness   2026-12-02  Active                     │
+│ L5530   Acme Harness   2026-12-09  Active    [ Quarantine… ]  │
+│ L5488   Delta Conn.    2026-11-20  Quarantined 12-15 m.chen   │
+│                                              [ Release… ]     │
+└───────────────────────────────────────────────────────────────┘
+```
+Quarantine dialog:
+```
+┌ Quarantine lot L5530 of 100-2240 ─────────────────────────────┐
+│ Reason (required) [ Supplier notice SN-221: cracked pins ]    │
+│                                                               │
+│ ☑ Hold every unit that still contains this lot                │
+│     14 units contain it now: 11 in work, 3 complete           │
+│   ☐ Also hold the 3 complete units                            │
+│                                                               │
+│ Installing from this lot is blocked as soon as you confirm.   │
+│                             [ Cancel ]  [ Quarantine lot ]    │
+└───────────────────────────────────────────────────────────────┘
+```
+- **Request:** the first box is `start_trace` (on by default) and the second is `include_complete` (off by default). The counts come from a `GET /trace` preview. They are a guide only: the server picks the units when it commits.
+- **Result:** with a trace, "Lot L5530 quarantined. Trace T-00012 holds 11 units. [Open trace ▸]". Without one, "Lot L5530 quarantined. No unit needed a hold."
+- **Release…:** asks for a reason and warns: "Units held by T-00012 stay on hold until each is resolved in the trace." A quarantined lot cannot be quarantined again (`LOT_ALREADY_QUARANTINED`).
+
+**E7: Trace resolution** (`GET /trace/actions/{id}`, `POST /trace/actions/{id}/units/{serial}/resolve`; open traces are listed from `GET /trace/actions`)
+```
+┌ T-00012  100-2240 lot L5530  Open  (8 of 11 pending) ─────────┐
+│ Reason: Lot quarantined: Supplier notice SN-221: cracked pins │
+│ Started 2026-12-21 14:05 by m.chen                            │
+├───────────────────────────────────────────────────────────────┤
+│ Serial      Unit status  Outcome                              │
+│ SAT-000101  On hold      [ Cleared ]  [ Affected ]            │
+│ SAT-000102  On hold      [ Cleared ]  [ Affected ]            │
+│ SAT-000096  In process   Cleared: pins inspected OK (k.lee)   │
+│ SAT-000088  On hold      Affected → D-00091 ▸                 │
+│ …                                                             │
+└───────────────────────────────────────────────────────────────┘
+```
+- **Notes:** both buttons ask for notes (required).
+- **Cleared:** releases this unit's trace hold.
+- **Affected:** opens a `TRACE` defect (D-00091 above), which continues in E2. Its hold goes on before the trace hold comes off, so the unit never leaves hold in between.
+- **Holds stack:** a unit with other holds stays on hold, as SAT-000088 does.
+- **Closing:** the trace closes when no unit is pending. Releasing the lot's quarantine changes nothing here.
 
 ### Admin (desktop)
-**A1: Routing editor:** a list of products and their routing versions (Draft/Released badge). The draft editor has an ordered step list (drag to reorder; each step has a station dropdown and a test-step toggle), and a detail pane for the selected step with three tabs: Checklist, Parts, Measurements. Buttons: [Save draft] [Release]. Released routings are read-only and offer [New version].
+**A1: Routing editor:** a list of products and their routing versions (Draft/Released badge). The draft editor has an ordered step list (drag to reorder; each step has a station dropdown and a test-step toggle), a "Max rework loops" field (default 3, range 0–20), and a detail pane for the selected step with three tabs: Checklist, Parts, Measurements. Buttons: [Save draft] [Release]. Released routings are read-only and offer [New version].
 **A2–A4:** simple table + form CRUD screens for Stations, Part numbers, and Users (role and badge ID).
 
 ---
 
 ## Deliverable & verification
 - On approval, write this design to `c:\Users\brand\traveler\docs\design.md`. No code in this step.
-- Check: trace each of the four v1 workflows through the screens and endpoints step by step:
+- Check: trace each workflow through the screens and endpoints step by step:
   - build: E5 → T1 → T2 → complete
   - test: simulator → `/test-results` → hold + defect
   - defect: E2 → rework/use-as-is/scrap
-  - trace: E3 → bulk hold → T3 blocks the scan
+  - rework: E2 rework → scan → T5 keep/remove each part → T2 at the rework step
+  - rework limit: E2b → use-as-is or scrap only
+  - trace: E3 → bulk hold → T3 blocks the scan → E7 cleared/affected
+  - quarantine: E6 → trace holds units → T2a rejects the lot, T3 blocks the units → E7 → E2 for affected units
 
   Confirm that every state change writes to `audit_log` and that each endpoint is reached from a screen or the simulator.
