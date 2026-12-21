@@ -36,7 +36,10 @@ public abstract class PostgresKafkaIT extends ApiTest {
 
     protected static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16")
             .withDatabaseName("traveler").withUsername(OWNER).withPassword(OWNER);
-    protected static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.0");
+    // Kafka 3.9 also advertises the controller listener and refuses 0.0.0.0 there; Testcontainers binds it to
+    // 0.0.0.0, so give the controller localhost (the quorum voter is already 1@localhost:9094).
+    protected static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.0")
+            .withEnv("KAFKA_LISTENERS", "PLAINTEXT://0.0.0.0:9092,BROKER://0.0.0.0:9093,CONTROLLER://localhost:9094");
 
     static {
         if (DockerClientFactory.instance().isDockerAvailable()) {
