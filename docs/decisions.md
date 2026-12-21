@@ -1,6 +1,6 @@
 # Traveler MES: decisions and design target
 
-This file records the answers to the open questions from the core-backend review (1–12) and how each one is implemented. Where `design.md` disagrees, this file wins: `design.md` is the original Step 1 plan, which assumed a Node stack and different serial and work-order rules.
+This file records the answers to the open questions from the core-backend review (1–12) and how each one is implemented. Where `design.md` disagrees, this file wins: `design.md` is the original Step 1 plan, which assumed a Node stack and different serial and work-order rules. The schema these decisions produced is drawn in the [README's data model](../README.md#data-model).
 
 ## Design target (v1)
 
