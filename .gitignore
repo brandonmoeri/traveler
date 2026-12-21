@@ -1,0 +1,22 @@
+# Build output
+target/
+*.class
+*.log
+
+# IDE / tool state
+.idea/
+*.iml
+.settings/
+.project
+.classpath
+.factorypath
+.github/modernize/
+backend/.github/modernize/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local environment
+.env
+.env.*
