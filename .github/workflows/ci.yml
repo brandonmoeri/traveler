@@ -63,3 +63,34 @@ jobs:
             backend/target/surefire-reports/
             backend/target/failsafe-reports/
           retention-days: 7
+
+  # The container image and docker-compose.yml: build, start everything, wait for every healthcheck,
+  # then sign in through the real CSRF flow and check the app's Kafka consumer joined the broker.
+  compose-smoke:
+    name: compose-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start the stack
+        run: DEMO_SEED=1 docker compose --profile app up -d --build --wait --wait-timeout 300
+
+      - name: Probes, demo login, Kafka consumer
+        run: |
+          curl -fsS localhost:8080/actuator/health/readiness | grep -q '"UP"'
+          curl -fsS localhost:8080/actuator/health/liveness | grep -q '"UP"'
+          curl -fsS -c jar -b jar localhost:8080/api/v1/auth/csrf > /dev/null
+          token=$(awk '$6 == "XSRF-TOKEN" {print $7}' jar)
+          curl -fsS -c jar -b jar -H "X-XSRF-TOKEN: $token" -H 'Content-Type: application/json' \
+            -d '{"username":"admin","password":"traveler-demo"}' localhost:8080/api/v1/auth/login | grep -q '"ADMIN"'
+          curl -fsS -b jar localhost:8080/api/v1/products | grep -q 'SAT-V2'
+          for i in $(seq 1 30); do
+            docker compose logs app | grep -q 'partitions assigned' && exit 0
+            sleep 2
+          done
+          echo "::error::the app's Kafka consumer never got partitions"; exit 1
+
+      - name: Logs
+        if: always()
+        run: docker compose --profile app logs --no-color | tail -300

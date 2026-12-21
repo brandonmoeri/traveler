@@ -11,6 +11,7 @@ mvn test                                              # H2 (PostgreSQL mode) + i
 mvn verify                                            # also *IT: real PostgreSQL 16 + Kafka via Testcontainers (needs Docker; skipped without it)
 mvn spring-boot:run -Dspring-boot.run.profiles=local  # H2 + demo data, results processed in-process, no Docker
 docker compose -f ../docker-compose.yml up -d && mvn spring-boot:run   # PostgreSQL + Kafka
+DEMO_SEED=1 docker compose -f ../docker-compose.yml --profile app up -d --build   # all in Docker (Dockerfile here)
 python ../tools/sim_test_station.py --serial SAT-000001 --result FAIL --attempt 1   # simulated test station
 ```
 
