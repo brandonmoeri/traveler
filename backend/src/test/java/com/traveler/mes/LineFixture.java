@@ -27,13 +27,13 @@ public class LineFixture {
     public static final String CONNECTOR = "100-2240";
     public static final String AVIONICS = "200-0042";
 
-    private final IntegrationTest t;
+    private final ApiTest t;
 
-    LineFixture(IntegrationTest t) {
+    LineFixture(ApiTest t) {
         this.t = t;
     }
 
-    public static LineFixture create(IntegrationTest t) {
+    public static LineFixture create(ApiTest t) {
         LineFixture f = new LineFixture(t);
         f.kitting = f.station("STN-01", "Kitting", "KITTING");
         f.harness = f.station("STN-02", "Harness Install", "ASSEMBLY");
