@@ -35,6 +35,15 @@ jobs:
       - name: Build and test
         run: mvn -B -ntp verify
 
+      # Written by OpenApiTest; the frontend's TypeScript client is generated from it.
+      - name: Upload OpenAPI spec
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-spec
+          path: backend/target/openapi.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
