@@ -46,6 +46,12 @@
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka</artifactId>
         </dependency>
+        <!-- OpenAPI 3 spec at /v3/api-docs and Swagger UI at /swagger-ui.html. 2.x is the Boot 3 line. -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>2.10.2</version>
+        </dependency>
         <!-- DataMatrix encoding for unit labels -->
         <dependency>
             <groupId>com.google.zxing</groupId>

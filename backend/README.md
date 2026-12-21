@@ -7,7 +7,7 @@ The rules and the design target (1 line, ~12 stations, ~1,000 units/day) are in 
 ## Run
 
 ```sh
-mvn test                                              # 128 tests: H2 (PostgreSQL mode) + in-JVM Kafka
+mvn test                                              # 133 tests: H2 (PostgreSQL mode) + in-JVM Kafka
 mvn spring-boot:run -Dspring-boot.run.profiles=local  # H2 + demo data, results processed in-process, no Docker
 docker compose -f ../docker-compose.yml up -d && mvn spring-boot:run   # PostgreSQL + Kafka
 python ../tools/sim_test_station.py --serial SAT-000001 --result FAIL --attempt 1   # simulated test station
@@ -29,6 +29,13 @@ Roles are checked on each endpoint. The `local` profile seeds:
 Set `PLANT_ZONE` (e.g. `America/Chicago`) so "today" on the dashboard starts at local midnight.
 
 ## API (`/api/v1`, snake_case JSON)
+
+The machine-readable spec is at `/v3/api-docs` and Swagger UI at `/swagger-ui.html`, both public (springdoc, `common/OpenApiConfig`). Set `API_DOCS_ENABLED=false` to turn them off. In the spec:
+- each operation's allowed roles are in `x-roles` and in its description;
+- operationIds are `method + controller` (`quarantineLot`), so they stay the same between builds;
+- `OpenApiTest` writes the spec to `target/openapi.json`, and CI uploads that file as the `openapi-spec` artifact.
+
+The WebSocket is not in the spec.
 
 | Area | Endpoints | Role |
 |---|---|---|
