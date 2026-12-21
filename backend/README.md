@@ -7,13 +7,17 @@ The rules and the design target (1 line, ~12 stations, ~1,000 units/day) are in 
 ## Run
 
 ```sh
-mvn test                                              # 133 tests: H2 (PostgreSQL mode) + in-JVM Kafka
+mvn test                                              # H2 (PostgreSQL mode) + in-JVM Kafka
+mvn verify                                            # also *IT: real PostgreSQL 16 + Kafka via Testcontainers (needs Docker; skipped without it)
 mvn spring-boot:run -Dspring-boot.run.profiles=local  # H2 + demo data, results processed in-process, no Docker
 docker compose -f ../docker-compose.yml up -d && mvn spring-boot:run   # PostgreSQL + Kafka
+DEMO_SEED=1 docker compose -f ../docker-compose.yml --profile app up -d --build   # all in Docker (Dockerfile here)
 python ../tools/sim_test_station.py --serial SAT-000001 --result FAIL --attempt 1   # simulated test station
 ```
 
 Requires JDK 21 (`JAVA_HOME` must point at it).
+
+The `*IT` tests (`src/test/java/.../postgres`) run the app the way it runs in production: Flyway migrates as the owner, and the app connects as `traveler_app`. They check the audit-log and schema grants, the serial counters under concurrent releases, the V4_1 sequence migration, and ingest through a real broker. CI fails if they are skipped.
 
 **Login:** session-based, with username and password (Spring Security, bcrypt).
 1. Call `GET /api/v1/auth/csrf` once. It sets the `XSRF-TOKEN` cookie.
@@ -61,7 +65,7 @@ The WebSocket is not in the spec.
 
 Errors are `{code, message, details[]}`. `message` is written to show on the tablet as-is.
 
-Part label barcode: `PN|LOT` or `PN|LOT|SERIAL`, read by `execution/PipeLabelParser`, which implements `LabelParser`. Unit serials have one sequence per product: `SAT-000142`.
+Part label barcode: `PN|LOT` or `PN|LOT|SERIAL`, read by `execution/PipeLabelParser`, which implements `LabelParser`. Unit serials have one counter per product (a `serial_counters` row): `SAT-000142`.
 
 ## Rules worth knowing
 - **Work orders:**
@@ -72,7 +76,7 @@ Part label barcode: `PN|LOT` or `PN|LOT|SERIAL`, read by `execution/PipeLabelPar
 - **Lots:** parts install only from received, ACTIVE lots. Quarantining a lot holds every unit that contains it (trace) in the same transaction.
 - **Routings:** released ones are frozen, and work orders keep the version they were released on.
 - **Measurements:** `min`/`max` are hard limits. A reading outside them opens a `MEASUREMENT` defect and puts the unit on hold. `warn_min`/`warn_max` only flag the reading; the step can still complete.
-- **Test results:** the endpoint checks the key, the station match, and that the unit is at that station. It then publishes to Kafka (key = unit serial) and returns 202, or 200 `DUPLICATE` for a known `eventId`. The consumer applies the result:
+- **Test results:** the endpoint checks the key, the station match, and that the unit is at that station. It then publishes to Kafka (key = unit serial) and returns 202, or 200 `DUPLICATE` for a known `eventId`. A result with more than 200 measurements gets 422, and one whose stored JSON would exceed 16,000 characters gets 413 `PAYLOAD_TOO_LARGE`; neither is queued. The consumer applies the result:
   - PASS completes the test step.
   - A FAIL within the station's `auto_retests` (default `traveler.testing.auto-retests: 1`) waits for a retest.
   - The next FAIL fails the step and opens a `TEST_FAIL` defect with a hold.

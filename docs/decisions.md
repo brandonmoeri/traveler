@@ -40,6 +40,7 @@ What this sizing drives:
 - Stations post results to `POST /api/v1/test-results`, which publishes them to Kafka. Kafka is never exposed outside the server.
 - A result is rejected if the key's station doesn't match the `stationId` in the payload, or the unit is not at that station.
 - The payload is schemaVersion 1, camelCase. `eventId` makes resubmission safe (the same event is applied once), and `attempt` drives the retest rule.
+- A result must fit the stored payload column: at most 200 measurements, and at most 16,000 characters of JSON. A larger one is refused before it is queued (422 or 413 `PAYLOAD_TOO_LARGE`), so a 202 is never followed by a lost result.
 
 ## 6. Login
 - **v1:** username and password for every role, checked by Spring Security with a server-side session (JSESSIONID). Passwords are stored as bcrypt hashes (`{bcrypt}` prefix, `DelegatingPasswordEncoder`).
@@ -53,7 +54,8 @@ What this sizing drives:
 - The unit label (`GET /units/{serial}/label.svg`) is a DataMatrix of the serial only. Product, revision and a date code (`DC YYWW`, the ISO week of the work-order release) are printed beside it as text. Everything else is looked up from the serial.
 
 ## 8. Serial numbers
-- Each product has its own PostgreSQL sequence, `unit_serial_p{productId}`, which is never reset. Two work orders released at the same moment cannot collide.
+- Each product has its own counter, the `serial_counters` row `unit_serial_p{productId}`, which is never reset. A release locks that row (FOR UPDATE) and takes one block of numbers for all its units, so two work orders released at the same moment cannot collide: releases of the same product take turns, and releases of different products don't wait for each other. A rolled-back release gives its numbers back, so serials have no gaps.
+- *Changed 2026-12-21:* this was one PostgreSQL sequence per product, created at runtime. That needed `CREATE` on the schema for the app's database user; counter rows don't (migrations V4, V4_1).
 - Format: `{prefix}-{6+ digits}`, e.g. `SAT-000142`, with no date in the serial. Prefixes are unique, and a prefix cannot change once set (`PREFIX_LOCKED`).
 
 ## 9. Work-order lifecycle
@@ -74,7 +76,7 @@ What this sizing drives:
   - Each `audit_log` row stores `seq`, `prev_hash` and `hash = SHA-256(seq|prev_hash|at|actor_id|entity_type|entity_id|action|data)`.
   - Rows are written at commit, after locking the single-row `audit_chain_head`, so the chain has no gaps and no forks.
   - `GET /audit/verify` walks the chain and reports the first edited, missing or truncated entry.
-- **Database user:** the app connects as `traveler_app`, which has INSERT and SELECT on `audit_log` but no UPDATE, DELETE or TRUNCATE (migration `db/vendor/postgresql/V3_1`). Flyway migrates as the schema owner.
+- **Database user:** the app connects as `traveler_app`, which has INSERT and SELECT on `audit_log` but no UPDATE, DELETE or TRUNCATE (migration `db/vendor/postgresql/V3_1`), and cannot create objects in the schema (V4_1 revokes `CREATE`). Flyway migrates as the schema owner.
 - **Later:** re-entering a PIN to approve a disposition.
 
 ## 12. Scale

@@ -258,7 +258,7 @@ Not drawn, to keep the diagrams readable:
 
 - **`users`:** every `*_by` column and `step_executions.operator_id` references `users` (role: technician, engineer or admin).
 - **`audit_log`** points at any row through `entity_type` and `entity_id` rather than a foreign key. Each row carries `seq`, `prev_hash` and `hash`. The single-row `audit_chain_head` is locked at commit, so the chain has no gaps or forks.
-- **`serial_counters`** issues work-order, defect and trace numbers. Unit serials come from one PostgreSQL sequence per product, `unit_serial_p{productId}`.
+- **`serial_counters`** issues work-order, defect and trace numbers, and unit serials from one row per product, `unit_serial_p{productId}`. Each row is locked FOR UPDATE while a number is taken.
 
 ## Run it
 
@@ -270,15 +270,20 @@ cd backend
 # Demo: in-memory database with seed data, no Docker
 mvn spring-boot:run -Dspring-boot.run.profiles=local
 
-# Full stack: PostgreSQL + Kafka
+# Full stack: PostgreSQL + Kafka in Docker, the app on the host
 docker compose -f ../docker-compose.yml up -d
 mvn spring-boot:run
+
+# Everything in Docker, the app built from backend/Dockerfile (DEMO_SEED=1 adds the demo data and users)
+DEMO_SEED=1 docker compose -f ../docker-compose.yml --profile app up -d --build
 
 # Tests (H2 + embedded Kafka)
 mvn verify
 ```
 
-The `local` profile seeds the users `admin`, `eng` and `tech`, all with the password `traveler-demo`. To feed it test results, run the simulated station: `python tools/sim_test_station.py --serial SAT-000001 --result FAIL --attempt 1`.
+Health probes: `GET /actuator/health/liveness` and `/actuator/health/readiness` (readiness includes the database). They are public and show no details. No other Actuator endpoint is exposed.
+
+The `local` profile (and `DEMO_SEED=1` in compose) seeds the users `admin`, `eng` and `tech`, all with the password `traveler-demo`. To feed it test results, run the simulated station: `python tools/sim_test_station.py --serial SAT-000001 --result FAIL --attempt 1`.
 
 ## API
 
@@ -306,7 +311,8 @@ Set `API_DOCS_ENABLED=false` to turn off the spec and Swagger UI on a plant serv
 | Path | What |
 |---|---|
 | `backend/` | Spring Boot service, Flyway migrations, tests |
+| `backend/Dockerfile` | Container image for the backend (multi-stage, non-root, healthcheck on readiness) |
 | `docs/` | Decisions and the original design |
 | `tools/sim_test_station.py` | Simulated test station |
-| `docker-compose.yml` | PostgreSQL and Kafka for local development |
-| `.github/workflows/ci.yml` | CI: `mvn verify` on every PR and on `main` |
+| `docker-compose.yml` | PostgreSQL and Kafka for local development; the app too with `--profile app` |
+| `.github/workflows/ci.yml` | CI: `mvn verify` on every PR and on `main`; `compose-smoke` builds the image and starts the whole stack |

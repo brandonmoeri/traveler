@@ -38,6 +38,8 @@ public class SecurityConfig {
     public static final String[] PUBLIC_POSTS = {"/api/v1/auth/login", "/api/v1/test-results"};
     /** OpenAPI spec and Swagger UI (springdoc). Off when {@code API_DOCS_ENABLED=false}. */
     static final String[] API_DOCS = {"/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**"};
+    /** Liveness and readiness probes (no details). Every other actuator endpoint is off. */
+    static final String[] HEALTH = {"/actuator/health", "/actuator/health/**"};
 
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper json) throws Exception {
@@ -50,6 +52,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, PUBLIC_POSTS).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.GET, API_DOCS).permitAll()
+                        .requestMatchers(HttpMethod.GET, HEALTH).permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) -> write(res, json, 401,
