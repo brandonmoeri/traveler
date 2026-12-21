@@ -12,6 +12,7 @@
 > | Work-order statuses | `released`/`in_progress`/`complete`/`closed` | `DRAFT → RELEASED → CLOSED`, plus `CANCELLED` |
 > | Unit statuses | no `cancelled` | adds `CANCELLED` (queued units on a cancelled or early-closed WO) |
 > | Login | badge scan or password | username + password only in v1; badge + PIN is deferred |
+> | Data model | the tables in §1 | migrations V1–V3; diagrams in the [README](../README.md#data-model) |
 > | Also added | — | lots with quarantine, rework part review and loop limit, auto-retest, hard/warning limits, hash-chained audit log |
 >
 > The screen sketches (§3) are the working UI intent and were brought up to date on 2026-12-21. They use the built serial format and include screens for the rework part review, the rework limit, and lot quarantine. No frontend exists yet.
@@ -27,6 +28,8 @@
 ---
 
 ## 1. Data model (PostgreSQL)
+
+> **Superseded:** the built schema adds lots, test results, rework reviews, trace units, station API keys, lines and the audit hash chain, and uses uppercase statuses. See the diagrams in the [README](../README.md#data-model).
 
 ### Reference data (managed by admin)
 | Table | Key columns |
