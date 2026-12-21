@@ -59,7 +59,7 @@ The WebSocket is not in the spec.
 
 Errors are `{code, message, details[]}`. `message` is written to show on the tablet as-is.
 
-Part label barcode: `PN|LOT` or `PN|LOT|SERIAL`, read by `execution/PipeLabelParser`, which implements `LabelParser`. Unit serials have one sequence per product: `SAT-000142`.
+Part label barcode: `PN|LOT` or `PN|LOT|SERIAL`, read by `execution/PipeLabelParser`, which implements `LabelParser`. Unit serials have one counter per product (a `serial_counters` row): `SAT-000142`.
 
 ## Rules worth knowing
 - **Work orders:**

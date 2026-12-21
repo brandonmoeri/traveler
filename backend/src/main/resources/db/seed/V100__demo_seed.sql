@@ -20,6 +20,8 @@ insert into part_numbers (pn, description, tracking) values
   ('200-0042', 'Avionics board', 'LOT_AND_SERIAL');
 
 insert into products (pn, name, serial_prefix, revision) values ('SAT-V2', 'Satellite bus v2', 'SAT', 'B');
+-- its unit serial counter (the API creates this with the product)
+insert into serial_counters (name, next_value) select concat('unit_serial_p', id), 1 from products where pn = 'SAT-V2';
 
 insert into routings (product_id, version, status, created_by, created_at, released_at)
 select p.id, 1, 'RELEASED', u.id, current_timestamp, current_timestamp

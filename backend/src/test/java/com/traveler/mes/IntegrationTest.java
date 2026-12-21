@@ -77,11 +77,8 @@ public abstract class IntegrationTest {
                 "select table_name from information_schema.tables where table_schema = 'public'", String.class)) {
             if (!KEEP.contains(table)) jdbc.execute("TRUNCATE TABLE " + table + " RESTART IDENTITY");
         }
-        for (String seq : jdbc.queryForList("select sequence_name from information_schema.sequences "
-                + "where sequence_schema = 'public' and sequence_name like 'unit_serial_p%'", String.class)) {
-            jdbc.execute("DROP SEQUENCE " + seq);
-        }
         jdbc.execute("SET REFERENTIAL_INTEGRITY TRUE");
+        jdbc.update("delete from serial_counters where name like 'unit_serial_p%'"); // their products are gone
         jdbc.update("update serial_counters set next_value = 1");
         jdbc.update("update audit_chain_head set last_seq = 0, last_hash = ?", "0".repeat(64));
         if (passwordHash == null) passwordHash = passwordEncoder.encode(PASSWORD);
