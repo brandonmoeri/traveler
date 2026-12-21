@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import com.traveler.mes.auth.Actor;
 import com.traveler.mes.auth.Role;
 import com.traveler.mes.auth.User;
+import com.traveler.mes.common.ApiException;
 import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.List;
@@ -32,7 +33,8 @@ public class TestResultController {
 
     /**
      * Test-station ingest, authenticated by the station's own key (X-Api-Key), not a user.
-     * Validates synchronously, then publishes; 202 means the result is durably queued.
+     * Validates synchronously, then publishes; 202 means the result is durably queued. A result too large to
+     * store is refused here (413) rather than accepted and then lost in the consumer.
      */
     @PostMapping("/test-results")
     ResponseEntity<IngestResponse> ingest(@RequestHeader(value = "X-Api-Key", required = false) String apiKey,
@@ -40,7 +42,13 @@ public class TestResultController {
         if (ingest.validate(apiKey, event)) {
             return ResponseEntity.ok(new IngestResponse(event.eventId(), "DUPLICATE"));
         }
-        publisher.publish(event, toJson(event)); // outside any transaction
+        String payload = toJson(event);
+        if (payload.length() > TestResultEvent.MAX_PAYLOAD_CHARS) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE",
+                    "This result is " + payload.length() + " characters; the limit is "
+                            + TestResultEvent.MAX_PAYLOAD_CHARS + ". Send fewer or shorter measurements.");
+        }
+        publisher.publish(event, payload); // outside any transaction
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(new IngestResponse(event.eventId(), "ACCEPTED"));
     }
 
