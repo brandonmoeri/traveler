@@ -8,11 +8,11 @@
 > | Backend | TypeScript, Node, Fastify | Java 21, Spring Boot 3.5 (`backend/`) |
 > | Live updates | Server-Sent Events, `GET /events` | WebSocket at `/ws/events`; dashboard totals pushed on a timer |
 > | Test station | Node simulator script | Python simulator, [`tools/sim_test_station.py`](../tools/sim_test_station.py); per-station API key; results go through Kafka |
-> | Serial format | `SAT-2651-000123` (`{prefix}-{YYWW}-{seq}`, one global sequence) | `SAT-000142` (`{prefix}-{6+ digits}`, one sequence per product, no date) |
+> | Serial format | `SAT-2651-000123` (`{prefix}-{YYWW}-{seq}`, one global sequence) | `SAT-000142` (`{prefix}-{6+ digits}`, one counter per product, no date) |
 > | Work-order statuses | `released`/`in_progress`/`complete`/`closed` | `DRAFT → RELEASED → CLOSED`, plus `CANCELLED` |
 > | Unit statuses | no `cancelled` | adds `CANCELLED` (queued units on a cancelled or early-closed WO) |
 > | Login | badge scan or password | username + password only in v1; badge + PIN is deferred |
-> | Data model | the tables in §1 | migrations V1–V3; diagrams in the [README](../README.md#data-model) |
+> | Data model | the tables in §1 | migrations V1–V4; diagrams in the [README](../README.md#data-model) |
 > | Also added | — | lots with quarantine, rework part review and loop limit, auto-retest, hard/warning limits, hash-chained audit log |
 >
 > The screen sketches (§3) are the working UI intent and were brought up to date on 2026-12-21. They use the built serial format and include screens for the rework part review, the rework limit, and lot quarantine. No frontend exists yet.
@@ -65,7 +65,7 @@ A released routing is never edited. To change it, the admin copies it to a new d
 Indexes: `part_installs(part_number_id, lot_number)` for trace, `units(status, current_step_id)` for line status, and `holds(unit_id) WHERE released_at IS NULL`.
 
 ### Core rules
-- **Serials** *(superseded: now `{prefix}-{6+ digits}`, per-product sequence; see decisions.md §8)*: `{prefix}-{YY}{WW}-{6-digit global seq}`, for example `SAT-2651-000123`. They are generated in the transaction that releases the work order.
+- **Serials** *(superseded: now `{prefix}-{6+ digits}`, per-product counter; see decisions.md §8)*: `{prefix}-{YY}{WW}-{6-digit global seq}`, for example `SAT-2651-000123`. They are generated in the transaction that releases the work order.
 - **Unit status:** `queued` → (first scan) `in_process` → `complete` after the last step. `on_hold` applies whenever the unit has at least one active hold. `scrapped` is terminal. A unit is always located at `current_step.station`.
 - **Holds stack:** releasing one hold does not clear the others. For example, if a trace hold is placed on a unit that also has a defect hold, a use-as-is disposition on the defect leaves the unit on hold. When the last hold is released, the unit returns to `queued` or `in_process`.
 - **Scan guard:** the scan is rejected (409, with a plain-language reason) if the unit is at a different station, on hold, complete, or scrapped.

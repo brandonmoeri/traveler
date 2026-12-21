@@ -187,6 +187,32 @@ class TestResultIngestTest extends IntegrationTest {
     }
 
     @Test
+    void oversizedResultsAreRefusedBeforeTheyAreQueued() {
+        Map<String, Object> tooMany = LineFixture.result("e-big", "STN-03", serial, "PASS", 1);
+        tooMany.put("measurements", measurements(TestResultEvent.MAX_MEASUREMENTS + 1, "m"));
+        send(key, tooMany).error(422, "VALIDATION_FAILED");
+
+        // within every field limit, but the stored JSON would not fit test_results.payload
+        Map<String, Object> tooLarge = LineFixture.result("e-big", "STN-03", serial, "PASS", 1);
+        tooLarge.put("measurements", measurements(TestResultEvent.MAX_MEASUREMENTS, "m".repeat(120)));
+        JsonNode err = send(key, tooLarge).error(413, "PAYLOAD_TOO_LARGE");
+        assertThat(err.get("message").asText()).contains("16000");
+
+        // same unit (same Kafka key, so in order): only this one was ever queued
+        send(key, LineFixture.result("e-ok", "STN-03", serial, "PASS", 1)).expect(202);
+        JsonNode r = awaitResults(1);
+        assertThat(r).extracting(x -> x.get("event_id").asText()).containsExactly("e-ok");
+    }
+
+    static java.util.List<Map<String, Object>> measurements(int n, String namePrefix) {
+        java.util.List<Map<String, Object>> list = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            list.add(Map.of("name", namePrefix + i, "value", 1.0, "unit", "V", "low", 0.0, "high", 2.0, "pass", true));
+        }
+        return list;
+    }
+
+    @Test
     void rotatingAKeyRevokesTheOldOne() {
         String rotated = f.issueKey(f.tvac);
 

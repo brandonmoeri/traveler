@@ -19,13 +19,43 @@ class WorkOrderApiTest extends IntegrationTest {
     }
 
     @Test
+    void concurrentReleasesOfOneProductGetDistinctUnbrokenSerials() throws Exception {
+        List<Long> drafts = new java.util.ArrayList<>();
+        for (int i = 0; i < 6; i++) drafts.add(f.draftWorkOrder(3).get("id").asLong());
+
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(drafts.size());
+        try {
+            var start = new java.util.concurrent.CyclicBarrier(drafts.size());
+            List<java.util.concurrent.Future<Response>> futures = new java.util.ArrayList<>();
+            for (long id : drafts) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return post(ENGINEER, "/api/v1/work-orders/" + id + "/release", null);
+                }));
+            }
+            List<String> serials = new java.util.ArrayList<>();
+            for (var fu : futures) {
+                for (JsonNode u : fu.get(30, java.util.concurrent.TimeUnit.SECONDS).ok().get("units")) {
+                    serials.add(u.get("serial").asText());
+                }
+            }
+            // each release takes a contiguous block; together they cover 1..18 exactly once
+            assertThat(serials).hasSize(18).doesNotHaveDuplicates();
+            assertThat(serials.stream().sorted().toList())
+                    .isEqualTo(java.util.stream.IntStream.rangeClosed(1, 18).mapToObj(n -> "SAT-%06d".formatted(n)).toList());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void releaseCreatesSerializedUnitsQueuedAtFirstStep() {
         JsonNode wo = f.releaseWorkOrder(3);
 
         assertThat(wo.get("wo_number").asText()).isEqualTo("WO-00001");
         assertThat(wo.get("status").asText()).isEqualTo("RELEASED");
         assertThat(wo.get("routing_version").asInt()).isEqualTo(1);
-        // one sequence per product, no date in the serial
+        // one counter per product, no date in the serial
         assertThat(wo.get("units")).extracting(u -> u.get("serial").asText())
                 .containsExactly("SAT-000001", "SAT-000002", "SAT-000003");
         assertThat(wo.get("first_serial").asText()).isEqualTo("SAT-000001");

@@ -258,7 +258,7 @@ Not drawn, to keep the diagrams readable:
 
 - **`users`:** every `*_by` column and `step_executions.operator_id` references `users` (role: technician, engineer or admin).
 - **`audit_log`** points at any row through `entity_type` and `entity_id` rather than a foreign key. Each row carries `seq`, `prev_hash` and `hash`. The single-row `audit_chain_head` is locked at commit, so the chain has no gaps or forks.
-- **`serial_counters`** issues work-order, defect and trace numbers. Unit serials come from one PostgreSQL sequence per product, `unit_serial_p{productId}`.
+- **`serial_counters`** issues work-order, defect and trace numbers, and unit serials from one row per product, `unit_serial_p{productId}`. Each row is locked FOR UPDATE while a number is taken.
 
 ## Run it
 
