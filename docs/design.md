@@ -15,7 +15,7 @@
 > | Data model | the tables in §1 | migrations V1–V4; diagrams in the [README](../README.md#data-model) |
 > | Also added | — | lots with quarantine, rework part review and loop limit, auto-retest, hard/warning limits, hash-chained audit log |
 >
-> The screen sketches (§3) are the working UI intent and were brought up to date on 2026-12-21. They use the built serial format and include screens for the rework part review, the rework limit, and lot quarantine. No frontend exists yet.
+> The screen sketches (§3) are the working UI intent and were brought up to date on 2026-12-21. They use the built serial format and include screens for the rework part review, the rework limit, and lot quarantine. The React frontend in [`frontend/`](../frontend/README.md) is built from them; so far it has login and the station picker.
 
 
 ## Context

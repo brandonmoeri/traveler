@@ -11,15 +11,15 @@ v1 covers four workflows:
 
 Three roles use it: technicians (on tablets at the stations), engineers and admins. Every change is written to an audit log protected by a hash chain.
 
-> **Status:** the backend is built and tested. The frontend (technician tablet and engineer desktop) is not built yet.
+> **Status:** the backend is built and tested. The frontend (`frontend/`) has its base: login, role-based landing pages, the station picker, and the typed API client. Its screens are next.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     subgraph clients[Clients]
-        tablet["Technician tablet<br/>(planned)"]
-        desk["Engineer / admin desktop<br/>(planned)"]
+        tablet["Technician tablet<br/>(React SPA)"]
+        desk["Engineer / admin desktop<br/>(React SPA)"]
         station["Test stations"]
     end
 
@@ -285,6 +285,16 @@ Health probes: `GET /actuator/health/liveness` and `/actuator/health/readiness` 
 
 The `local` profile (and `DEMO_SEED=1` in compose) seeds the users `admin`, `eng` and `tech`, all with the password `traveler-demo`. To feed it test results, run the simulated station: `python tools/sim_test_station.py --serial SAT-000001 --result FAIL --attempt 1`.
 
+The frontend needs Node 22. With the backend running on port 8080:
+
+```sh
+cd frontend
+npm ci
+npm run dev   # http://localhost:5173, proxies /api and /ws to :8080
+```
+
+See [frontend/README.md](frontend/README.md).
+
 ## API
 
 With the app running:
@@ -292,11 +302,7 @@ With the app running:
 - **Swagger UI:** <http://localhost:8080/swagger-ui.html>. To try calls, run `GET /api/v1/auth/csrf`, then `POST /api/v1/auth/login`; after that, calls run as that user. Each operation lists the roles allowed to call it.
 - **OpenAPI spec:** <http://localhost:8080/v3/api-docs> (OpenAPI 3.1). CI also publishes it as the `openapi-spec` artifact on every run.
 
-Generate a TypeScript client from the spec, for example:
-
-```sh
-npx openapi-typescript http://localhost:8080/v3/api-docs -o src/api/schema.d.ts
-```
+The frontend's TypeScript types are generated from this spec (`npm run gen:api` in `frontend/`). CI fails if the committed types fall out of step with it.
 
 Set `API_DOCS_ENABLED=false` to turn off the spec and Swagger UI on a plant server.
 
@@ -312,7 +318,8 @@ Set `API_DOCS_ENABLED=false` to turn off the spec and Swagger UI on a plant serv
 |---|---|
 | `backend/` | Spring Boot service, Flyway migrations, tests |
 | `backend/Dockerfile` | Container image for the backend (multi-stage, non-root, healthcheck on readiness) |
+| `frontend/` | React SPA (Vite, TypeScript), API types generated from the spec |
 | `docs/` | Decisions and the original design |
 | `tools/sim_test_station.py` | Simulated test station |
 | `docker-compose.yml` | PostgreSQL and Kafka for local development; the app too with `--profile app` |
-| `.github/workflows/ci.yml` | CI: `mvn verify` on every PR and on `main`; `compose-smoke` builds the image and starts the whole stack |
+| `.github/workflows/ci.yml` | CI: `mvn verify` on every PR and on `main`; `frontend` checks the API types against the spec, then runs typecheck, lint, tests and the build; `compose-smoke` builds the image and starts the whole stack |

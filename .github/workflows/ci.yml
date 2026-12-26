@@ -64,6 +64,47 @@ jobs:
             backend/target/failsafe-reports/
           retention-days: 7
 
+  # The SPA: its API types must match the spec backend-tests just wrote, then typecheck, lint, test, build.
+  frontend:
+    name: frontend
+    needs: backend-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            frontend/tools/openapi-gen/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Download OpenAPI spec
+        uses: actions/download-artifact@v4
+        with:
+          name: openapi-spec
+          path: backend/target
+
+      - name: API types match the spec
+        run: |
+          npm run gen:api
+          if ! git diff --exit-code -- src/api/schema.d.ts; then
+            echo "::error file=frontend/src/api/schema.d.ts::Out of date with the backend's OpenAPI spec. Run 'npm run gen:api' in frontend/ (see frontend/README.md) and commit the result."
+            exit 1
+          fi
+
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
   # The container image and docker-compose.yml: build, start everything, wait for every healthcheck,
   # then sign in through the real CSRF flow and check the app's Kafka consumer joined the broker.
   compose-smoke:
