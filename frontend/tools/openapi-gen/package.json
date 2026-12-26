@@ -1,0 +1,9 @@
+{
+  "name": "openapi-gen",
+  "private": true,
+  "description": "Pinned generator for src/api/schema.d.ts. Its own package because openapi-typescript needs TypeScript 5 and the app uses 7.",
+  "dependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}
